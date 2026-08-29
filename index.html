@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Strength Analyzer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; color: #0f172a; }
+    .subtitle { margin: 0 0 24px; color: #64748b; font-size: 0.9rem; }
+    .input-wrapper {
+      display: flex; align-items: center;
+      border: 2px solid #e2e8f0; border-radius: 10px; overflow: hidden;
+    }
+    .input-wrapper:focus-within { border-color: #6366f1; }
+    #password-input {
+      flex: 1; border: none; outline: none; padding: 13px 16px;
+      font-size: 1rem; font-family: monospace;
+    }
+    #password-input:disabled { background: #f1f5f9; color: #94a3b8; }
+    .icon-btn { background: none; border: none; color: #6366f1; font-weight: 600; padding: 0 16px; cursor: pointer; }
+    .button-row { display: flex; gap: 10px; margin: 12px 0 16px; }
+    .btn {
+      flex: 1; padding: 10px 16px; border-radius: 8px; border: none;
+      font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      background: #eef2ff; color: #4338ca;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .alert { padding: 12px 14px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 16px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .strength-meter-track { width: 100%; height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .strength-meter-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease, background-color 0.25s ease; }
+    .strength-label { display: inline-block; margin-top: 8px; font-weight: 700; font-size: 0.9rem; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 16px 0; }
+    .stat { background: #f8fafc; border-radius: 8px; padding: 10px 12px; }
+    .stat-label { display: block; font-size: 0.7rem; color: #64748b; text-transform: uppercase; }
+    .stat-value { display: block; font-size: 0.9rem; font-weight: 700; color: #0f172a; word-break: break-word; }
+    .charset-badges { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; font-family: monospace; }
+    .badge-active { background: #dcfce7; color: #166534; }
+    .badge-inactive { background: #f1f5f9; color: #94a3b8; text-decoration: line-through; }
+    .recommendations ul { margin: 0; padding-left: 20px; color: #334155; font-size: 0.85rem; line-height: 1.6; }
+    .empty-state { color: #94a3b8; text-align: center; padding: 24px 0; font-size: 0.85rem; }
+    .footer { margin-top: 20px; color: #94a3b8; font-size: 0.75rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Password Strength Analyzer</h1>
+    <p class="subtitle">Real-time entropy, strength, and crack-time estimates. Nothing you type is stored.</p>
+
+    <div class="input-wrapper">
+      <input id="password-input" type="password" placeholder="Enter a password to analyze..." autocomplete="new-password" />
+      <button class="icon-btn" id="toggle-btn">Show</button>
+    </div>
+
+    <div class="button-row">
+      <button class="btn" id="clear-btn">Clear</button>
+      <button class="btn" id="copy-btn" disabled>Copy Result</button>
+    </div>
+
+    <div id="alert-box"></div>
+    <div id="results" style="display:none;">
+      <div class="strength-meter-track">
+        <div class="strength-meter-fill" id="strength-fill"></div>
+      </div>
+      <span class="strength-label" id="strength-label"></span>
+
+      <div class="stat-grid">
+        <div class="stat"><span class="stat-label">Length</span><span class="stat-value" id="stat-length"></span></div>
+        <div class="stat"><span class="stat-label">Entropy</span><span class="stat-value" id="stat-entropy"></span></div>
+        <div class="stat"><span class="stat-label">Character pool</span><span class="stat-value" id="stat-pool"></span></div>
+        <div class="stat"><span class="stat-label">Crack time (est.)</span><span class="stat-value" id="stat-crack"></span></div>
+      </div>
+
+      <div class="charset-badges" id="badges"></div>
+
+      <div class="recommendations">
+        <h2 style="font-size:0.95rem;">Recommendations</h2>
+        <ul id="rec-list"></ul>
+      </div>
+    </div>
+    <p class="empty-state" id="empty-state">Start typing above to see your password's strength.</p>
+  </div>
+  <div class="footer">Passwords are analyzed in memory only and are never saved.</div>
+
+  <script>
+    const API_URL = "https://your-backend-url.onrender.com/api/analyze";
+
+    const input = document.getElementById("password-input");
+    const toggleBtn = document.getElementById("toggle-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const copyBtn = document.getElementById("copy-btn");
+    const alertBox = document.getElementById("alert-box");
+    const resultsBox = document.getElementById("results");
+    const emptyState = document.getElementById("empty-state");
+
+    let debounceTimer = null;
+    let lastResult = null;
+
+    const STRENGTH_COLORS = { Weak: "#dc2626", Medium: "#d97706", Strong: "#059669", "Very Strong": "#15803d" };
+    const STRENGTH_PERCENT = { Weak: 25, Medium: 50, Strong: 75, "Very Strong": 100 };
+
+    toggleBtn.onclick = function () {
+      input.type = input.type === "password" ? "text" : "password";
+      toggleBtn.textContent = input.type === "password" ? "Show" : "Hide";
+    };
+
+    clearBtn.onclick = function () {
+      input.value = "";
+      resultsBox.style.display = "none";
+      emptyState.style.display = "block";
+      alertBox.innerHTML = "";
+      copyBtn.disabled = true;
+    };
+
+    copyBtn.onclick = function () {
+      if (!lastResult) return;
+      const summary = "Length: " + lastResult.length +
+        "\nEntropy: " + lastResult.entropy + " bits" +
+        "\nStrength: " + lastResult.strength +
+        "\nCrack time: " + lastResult.crackTime;
+      navigator.clipboard.writeText(summary);
+      copyBtn.textContent = "Copied";
+      setTimeout(function () { copyBtn.textContent = "Copy Result"; }, 2000);
+    };
+
+    input.addEventListener("input", function () {
+      clearTimeout(debounceTimer);
+      const pwd = input.value;
+      if (pwd.length === 0) {
+        resultsBox.style.display = "none";
+        emptyState.style.display = "block";
+        alertBox.innerHTML = "";
+        return;
+      }
+      debounceTimer = setTimeout(function () { checkPassword(pwd); }, 350);
+    });
+
+    function checkPassword(pwd) {
+      fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pwd }),
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { ok: res.ok, data: data };
+          });
+        })
+        .then(function (result) {
+          if (!result.ok) {
+            alertBox.innerHTML = '<div class="alert">' + (result.data.error || "Something went wrong.") + '</div>';
+            resultsBox.style.display = "none";
+            emptyState.style.display = "none";
+            return;
+          }
+          alertBox.innerHTML = "";
+          emptyState.style.display = "none";
+          resultsBox.style.display = "block";
+          lastResult = result.data;
+          copyBtn.disabled = false;
+          renderResult(result.data);
+        })
+        .catch(function () {
+          alertBox.innerHTML = '<div class="alert">Could not reach the server. Is the backend hosted and running?</div>';
+          resultsBox.style.display = "none";
+        });
+    }
+
+    function renderResult(r) {
+      document.getElementById("strength-fill").style.width = (STRENGTH_PERCENT[r.strength] || 0) + "%";
+      document.getElementById("strength-fill").style.backgroundColor = STRENGTH_COLORS[r.strength] || "#ccc";
+      const label = document.getElementById("strength-label");
+      label.textContent = r.strength;
+      label.style.color = STRENGTH_COLORS[r.strength] || "#333";
+
+      document.getElementById("stat-length").textContent = r.length + " characters";
+      document.getElementById("stat-entropy").textContent = r.entropy + " bits";
+      document.getElementById("stat-pool").textContent = r.poolSize + " possible chars";
+      document.getElementById("stat-crack").textContent = r.crackTime;
+
+      document.getElementById("badges").innerHTML =
+        '<span class="badge ' + (r.hasLower ? "badge-active" : "badge-inactive") + '">a-z</span>' +
+        '<span class="badge ' + (r.hasUpper ? "badge-active" : "badge-inactive") + '">A-Z</span>' +
+        '<span class="badge ' + (r.hasNumber ? "badge-active" : "badge-inactive") + '">0-9</span>' +
+        '<span class="badge ' + (r.hasSpecial ? "badge-active" : "badge-inactive") + '">!@#$%</span>';
+
+      document.getElementById("rec-list").innerHTML =
+        r.recommendations.map(function (rec) { return "<li>" + rec + "</li>"; }).join("");
+    }
+  </script>
+</body>
+</html>
