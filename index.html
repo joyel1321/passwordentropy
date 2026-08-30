@@ -103,6 +103,17 @@
 
   <script>
    const API_URL = "https://passwordentropy.onrender.com/api/analyze";
+    function getClientId()
+    {
+      let id = localStorage.getItem("client-id");
+      if (!id)
+      {
+        id = "client-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        localStorage.setItem("client-id", id);
+      }
+      return id;
+    }
+    const CLIENT_ID = getClientId();
     const input = document.getElementById("password-input");
     const toggleBtn = document.getElementById("toggle-btn");
     const clearBtn = document.getElementById("clear-btn");
@@ -156,7 +167,7 @@
     function checkPassword(pwd) {
       fetch(API_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Client-Id": CLIENT_ID },
         body: JSON.stringify({ password: pwd }),
       })
         .then(function (res) {
