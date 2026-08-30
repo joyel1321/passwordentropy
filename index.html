@@ -102,18 +102,16 @@
   <div class="footer">Passwords are analyzed in memory only and are never saved.</div>
 
   <script>
-   const API_URL = "https://passwordentropy.onrender.com/api/analyze";
-    function getClientId()
-    {
+    const API_URL = "https://passwordentropy.onrender.com/api/analyze";
+    function getClientId() {
       let id = localStorage.getItem("client-id");
-      if (!id)
-      {
+      if (!id) {
         id = "client-" + Date.now() + "-" + Math.random().toString(36).slice(2);
         localStorage.setItem("client-id", id);
       }
       return id;
     }
-    const CLIENT_ID = getClientId();
+const CLIENT_ID = getClientId();
     const input = document.getElementById("password-input");
     const toggleBtn = document.getElementById("toggle-btn");
     const clearBtn = document.getElementById("clear-btn");
@@ -164,36 +162,36 @@
       debounceTimer = setTimeout(function () { checkPassword(pwd); }, 350);
     });
 
-    function checkPassword(pwd) {
-      fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Client-Id": CLIENT_ID },
-        body: JSON.stringify({ password: pwd }),
-      })
-        .then(function (res) {
-          return res.json().then(function (data) {
-            return { ok: res.ok, data: data };
-          });
-        })
-        .then(function (result) {
-          if (!result.ok) {
-            alertBox.innerHTML = '<div class="alert">' + (result.data.error || "Something went wrong.") + '</div>';
-            resultsBox.style.display = "none";
-            emptyState.style.display = "none";
-            return;
-          }
-          alertBox.innerHTML = "";
-          emptyState.style.display = "none";
-          resultsBox.style.display = "block";
-          lastResult = result.data;
-          copyBtn.disabled = false;
-          renderResult(result.data);
-        })
-        .catch(function () {
-          alertBox.innerHTML = '<div class="alert">Could not reach the server. Is the backend hosted and running?</div>';
-          resultsBox.style.display = "none";
-        });
-    }
+   function checkPassword(pwd) {
+  fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Client-Id": CLIENT_ID },
+    body: JSON.stringify({ password: pwd }),
+  })
+    .then(function (res) {
+      return res.json().then(function (data) {
+        return { ok: res.ok, data: data };
+      });
+    })
+    .then(function (result) {
+      if (!result.ok) {
+        alertBox.innerHTML = '<div class="alert">' + (result.data.error || "Something went wrong.") + '</div>';
+        resultsBox.style.display = "none";
+        emptyState.style.display = "none";
+        return;
+      }
+      alertBox.innerHTML = "";
+      emptyState.style.display = "none";
+      resultsBox.style.display = "block";
+      lastResult = result.data;
+      copyBtn.disabled = false;
+      renderResult(result.data);
+    })
+    .catch(function () {
+      alertBox.innerHTML = '<div class="alert">Could not reach the server. Is the backend hosted and running?</div>';
+      resultsBox.style.display = "none";
+    });
+}
 
     function renderResult(r) {
       document.getElementById("strength-fill").style.width = (STRENGTH_PERCENT[r.strength] || 0) + "%";
