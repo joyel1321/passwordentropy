@@ -1,10 +1,11 @@
 /**
  * rateLimiter.js
- * Custom in-memory, IP-based rate limiter (no external library).
+ * Custom in-memory rate limiter, keyed by a per-browser client ID
+ * (falls back to IP if no client ID is sent).
  *
  * Rules:
- *  - Max 5 requests within a 10 second sliding window per IP.
- *  - If exceeded, the IP is blocked for 5 minutes.
+ *  - Max 5 requests within a 10 second sliding window per client.
+ *  - If exceeded, that client is blocked for 5 minutes.
  *  - While blocked, every request gets a 429 with the remaining block time.
  *
  * NOTE: In-memory storage means limits reset if the server restarts,
@@ -16,11 +17,14 @@ const WINDOW_MS = 10 * 1000; // 10 seconds
 const MAX_REQUESTS_PER_WINDOW = 5;
 const BLOCK_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
-// Map<ip, { timestamps: number[], blockedUntil: number|null }>
+// Map<clientKey, { timestamps: number[], blockedUntil: number|null }>
 const store = new Map();
 
-function getClientIp(req) {
-  // Respect X-Forwarded-For when behind a proxy/load balancer, else fall back.
+function getClientKey(req) {
+  const clientId = req.headers["x-client-id"];
+  if (clientId) {
+    return clientId;
+  }
   const forwarded = req.headers["x-forwarded-for"];
   if (forwarded) {
     return forwarded.split(",")[0].trim();
@@ -28,21 +32,20 @@ function getClientIp(req) {
   return req.ip || req.socket.remoteAddress || "unknown";
 }
 
-function getOrCreateEntry(ip) {
-  let entry = store.get(ip);
+function getOrCreateEntry(key) {
+  let entry = store.get(key);
   if (!entry) {
     entry = { timestamps: [], blockedUntil: null };
-    store.set(ip, entry);
+    store.set(key, entry);
   }
   return entry;
 }
 
 function rateLimiter(req, res, next) {
-  const ip = getClientIp(req);
+  const key = getClientKey(req);
   const now = Date.now();
-  const entry = getOrCreateEntry(ip);
+  const entry = getOrCreateEntry(key);
 
-  // Currently blocked?
   if (entry.blockedUntil && now < entry.blockedUntil) {
     const remainingMs = entry.blockedUntil - now;
     return res.status(429).json({
@@ -52,42 +55,22 @@ function rateLimiter(req, res, next) {
     });
   }
 
-  // Block expired — reset it
   if (entry.blockedUntil && now >= entry.blockedUntil) {
     entry.blockedUntil = null;
     entry.timestamps = [];
   }
 
-  // Drop timestamps outside the current sliding window
   entry.timestamps = entry.timestamps.filter((t) => now - t < WINDOW_MS);
 
   if (entry.timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
-    // Exceeded the limit -> block this IP
     entry.blockedUntil = now + BLOCK_DURATION_MS;
     return res.status(429).json({
       error: "Too Many Requests",
-      message: `Rate limit exceeded (${MAX_REQUESTS_PER_WINDOW} requests per ${WINDOW_MS / 1000}s). You are now blocked for ${BLOCK_DURATION_MS / 60000} minutes.`,
+      message: "Rate limit exceeded. You are now blocked for 5 minutes.",
       remainingBlockSeconds: Math.ceil(BLOCK_DURATION_MS / 1000),
     });
   }
 
-  // Record this request and continue
   entry.timestamps.push(now);
   res.setHeader("X-RateLimit-Limit", MAX_REQUESTS_PER_WINDOW);
-  res.setHeader("X-RateLimit-Remaining", Math.max(0, MAX_REQUESTS_PER_WINDOW - entry.timestamps.length));
-  next();
-}
-
-// Periodic cleanup so the Map doesn't grow unbounded with stale IPs.
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, entry] of store.entries()) {
-    const stillBlocked = entry.blockedUntil && now < entry.blockedUntil;
-    const hasRecentActivity = entry.timestamps.some((t) => now - t < WINDOW_MS);
-    if (!stillBlocked && !hasRecentActivity) {
-      store.delete(ip);
-    }
-  }
-}, 60 * 1000).unref();
-
-module.exports = rateLimiter;
+  res.setHeader("X-RateLimit-Remaining", Math.max(0, MAX_REQUESTS_PER_WINDOW -
