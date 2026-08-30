@@ -1,9 +1,8 @@
 const requests = {};
 const blocked = {};
 
-const WINDOW = 10 * 1000;
-const MAX_REQUESTS = 5;
-const BLOCK_TIME = 5 * 60 * 1000;
+const WINDOW_MS = 10 * 1000; // 10 seconds
+const MAX_REQUESTS_PER_WINDOW = 5;
 
 function rateLimiter(req, res, next) {
   const ip = req.ip;
