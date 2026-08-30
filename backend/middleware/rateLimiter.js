@@ -73,4 +73,19 @@ function rateLimiter(req, res, next) {
 
   entry.timestamps.push(now);
   res.setHeader("X-RateLimit-Limit", MAX_REQUESTS_PER_WINDOW);
-  res.setHeader("X-RateLimit-Remaining", Math.max(0, MAX_REQUESTS_PER_WINDOW -
+  res.setHeader("X-RateLimit-Remaining", Math.max(0, MAX_REQUESTS_PER_WINDOW - entry.timestamps.length));
+  next();
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of store.entries()) {
+    const stillBlocked = entry.blockedUntil && now < entry.blockedUntil;
+    const hasRecentActivity = entry.timestamps.some((t) => now - t < WINDOW_MS);
+    if (!stillBlocked && !hasRecentActivity) {
+      store.delete(key);
+    }
+  }
+}, 60 * 1000).unref();
+
+module.exports = rateLimiter;
