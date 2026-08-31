@@ -13,7 +13,7 @@
  * For a multi-instance deployment, back this with Redis instead.
  */
 
-const WINDOW_MS = 10 * 1000; // 10 seconds
+const WINDOW_MS = 5 * 60; // 10 seconds
 const MAX_REQUESTS_PER_WINDOW = 5;
 const BLOCK_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
